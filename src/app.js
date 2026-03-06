@@ -20,18 +20,23 @@ export function buildApp() {
 
   // ✅ CORS FIX
   app.register(cors, {
-    origin: ["http://localhost:3000"],
+    origin: [
+      "http://localhost:3000",
+      "http://127.0.0.1:3000",
+      "https://ogtire.edubridgeerp.in",
+      "https://www.ogtire.edubridgeerp.in",
+    ],
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
+    credentials: true,
   });
 
-  // ✅ 1) Enable multipart uploads (req.file())
+  // ✅ Enable multipart uploads
   app.register(multipart, {
     limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
   });
 
-  // ✅ 2) Serve uploaded images publicly
-  // Put files in: <project-root>/uploads/...
+  // ✅ Serve uploaded images publicly
   app.register(fastifyStatic, {
     root: path.join(__dirname, "../uploads"),
     prefix: "/uploads/",
