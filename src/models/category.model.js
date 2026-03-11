@@ -1,6 +1,6 @@
 export async function listCategories(db) {
   const [rows] = await db.query(
-    `SELECT id, title, slug, description, active, created_at
+    `SELECT id, title, slug, description, image_url, active, created_at
      FROM categories
      ORDER BY id DESC`
   );
@@ -8,12 +8,12 @@ export async function listCategories(db) {
 }
 
 export async function createCategory(db, data) {
-  const { title, slug, description, active } = data;
+  const { title, slug, description, image_url = null, active } = data;
 
   const [res] = await db.query(
-    `INSERT INTO categories (title, slug, description, active)
-     VALUES (?,?,?,?)`,
-    [title, slug, description ?? null, active ? 1 : 0]
+    `INSERT INTO categories (title, slug, description, image_url, active)
+     VALUES (?,?,?,?,?)`,
+    [title, slug, description ?? null, image_url ?? null, active ? 1 : 0]
   );
 
   return res.insertId;
@@ -21,7 +21,7 @@ export async function createCategory(db, data) {
 
 export async function getCategoryById(db, id) {
   const [rows] = await db.query(
-    `SELECT id, title, slug, description, active, created_at
+    `SELECT id, title, slug, description, image_url, active, created_at
      FROM categories
      WHERE id = ?
      LIMIT 1`,
@@ -34,7 +34,7 @@ export async function getCategoryById(db, id) {
    UPDATE CATEGORY
 ========================= */
 export async function updateCategoryById(db, id, data) {
-  const { title, slug, description, active } = data;
+  const { title, slug, description, image_url, active } = data;
 
   const fields = [];
   const values = [];
@@ -54,6 +54,11 @@ export async function updateCategoryById(db, id, data) {
     values.push(description ?? null);
   }
 
+  if (image_url !== undefined) {
+    fields.push("image_url = ?");
+    values.push(image_url ?? null);
+  }
+
   if (active !== undefined) {
     fields.push("active = ?");
     values.push(active ? 1 : 0);
@@ -71,6 +76,20 @@ export async function updateCategoryById(db, id, data) {
   );
 
   return res.affectedRows;
+}
+
+/* =========================
+   UPDATE CATEGORY IMAGE
+========================= */
+export async function updateCategoryImage(db, id, image_url) {
+  const [res] = await db.query(
+    `UPDATE categories
+     SET image_url = ?
+     WHERE id = ?`,
+    [image_url ?? null, id]
+  );
+
+  return res.affectedRows || 0;
 }
 
 /* =========================

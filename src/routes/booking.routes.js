@@ -1,7 +1,9 @@
 import { Type } from "@sinclair/typebox";
-import { requireAdmin } from "../middleware/auth.middleware.js";
+import { requireAdmin, requireAuth } from "../middleware/auth.middleware.js";
 import {
-  createBookingPublic,
+  createBookingForLoggedInUser,
+  getMyBookings,
+  getMyBooking,
   getBookings,
   getBooking,
   setBookingStatus,
@@ -19,15 +21,6 @@ const IdParam = Type.Object({
 });
 
 const CreateBookingBody = Type.Object({
-  customer_name: Type.String({ minLength: 2, maxLength: 120 }),
-  phone: Type.String({ minLength: 6, maxLength: 30 }),
-
-  email: Type.Optional(Type.String({ maxLength: 160 })),
-  city: Type.Optional(Type.String({ maxLength: 80 })),
-  address_line: Type.Optional(Type.String({ maxLength: 255 })),
-  landmark: Type.Optional(Type.String({ maxLength: 255 })),
-  pincode: Type.Optional(Type.String({ maxLength: 20 })),
-
   vehicle_make_model: Type.Optional(Type.String({ maxLength: 140 })),
   vehicle_year: Type.Optional(Type.String({ maxLength: 10 })),
   preferred_date: Type.Optional(
@@ -56,20 +49,45 @@ const UpdateStatusBody = Type.Object({
 });
 
 export default async function bookingRoutes(app) {
-  // Public booking create
+  // Logged-in user booking create
   app.post(
     "/",
     {
+      preHandler: requireAuth,
       schema: {
         body: CreateBookingBody,
       },
     },
-    createBookingPublic
+    createBookingForLoggedInUser
+  );
+
+  // Logged-in user own bookings list
+  app.get(
+    "/my",
+    {
+      preHandler: requireAuth,
+      schema: {
+        querystring: ListQuery,
+      },
+    },
+    getMyBookings
+  );
+
+  // Logged-in user own booking details
+  app.get(
+    "/my/:id",
+    {
+      preHandler: requireAuth,
+      schema: {
+        params: IdParam,
+      },
+    },
+    getMyBooking
   );
 
   // Admin booking list
   app.get(
-    "/",
+    "/admin",
     {
       preHandler: requireAdmin,
       schema: {
@@ -81,7 +99,7 @@ export default async function bookingRoutes(app) {
 
   // Admin booking details
   app.get(
-    "/:id",
+    "/admin/:id",
     {
       preHandler: requireAdmin,
       schema: {
@@ -93,7 +111,7 @@ export default async function bookingRoutes(app) {
 
   // Admin booking status update
   app.put(
-    "/:id/status",
+    "/admin/:id/status",
     {
       preHandler: requireAdmin,
       schema: {

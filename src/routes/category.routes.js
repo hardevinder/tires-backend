@@ -5,6 +5,7 @@ import {
   addCategory,
   updateCategory,
   removeCategory,
+  uploadCategoryImage,
 } from "../controllers/category.controller.js";
 import { requireAdmin } from "../middleware/auth.middleware.js";
 
@@ -16,6 +17,7 @@ const CreateCategoryBody = Type.Object({
   title: Type.String({ minLength: 2, maxLength: 80 }),
   slug: Type.String({ minLength: 2, maxLength: 100 }),
   description: Type.Optional(Type.String({ maxLength: 255 })),
+  image_url: Type.Optional(Type.Union([Type.String({ maxLength: 500 }), Type.Null()])),
   active: Type.Optional(Type.Boolean()),
 });
 
@@ -40,6 +42,16 @@ export default async function categoryRoutes(app) {
       schema: { params: CategoryParams, body: UpdateCategoryBody },
     },
     updateCategory
+  );
+
+  // ✅ NEW: upload category image
+  app.post(
+    "/:id/image",
+    {
+      preHandler: requireAdmin,
+      schema: { params: CategoryParams },
+    },
+    uploadCategoryImage
   );
 
   app.delete(
