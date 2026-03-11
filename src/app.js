@@ -11,6 +11,7 @@ import authRoutes from "./routes/auth.routes.js";
 import categoryRoutes from "./routes/category.routes.js";
 import tyreRoutes from "./routes/tyre.routes.js";
 import bookingRoutes from "./routes/booking.routes.js";
+import { verifyToken } from "./utils/jwt.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -36,6 +37,40 @@ export function buildApp() {
   app.get("/health", async () => ({ ok: true }));
 
   app.register(dbPlugin);
+
+  app.decorate("authenticate", async function (req, reply) {
+    try {
+      const authHeader = String(req.headers.authorization || "").trim();
+
+      if (!authHeader) {
+        return reply.code(401).send({
+          message: "Authorization header missing",
+        });
+      }
+
+      const [scheme, token] = authHeader.split(" ");
+
+      if (scheme !== "Bearer" || !token) {
+        return reply.code(401).send({
+          message: "Invalid authorization format",
+        });
+      }
+
+      const decoded = verifyToken(token);
+
+      if (!decoded || !decoded.uid) {
+        return reply.code(401).send({
+          message: "Invalid token",
+        });
+      }
+
+      req.user = decoded;
+    } catch (e) {
+      return reply.code(401).send({
+        message: "Invalid or expired token",
+      });
+    }
+  });
 
   app.register(authRoutes, { prefix: "/api/auth" });
   app.register(categoryRoutes, { prefix: "/api/categories" });

@@ -12,8 +12,9 @@ import {
 const BookingStatus = Type.Union([
   Type.Literal("PENDING"),
   Type.Literal("CONFIRMED"),
+  Type.Literal("PROCESSING"),
+  Type.Literal("COMPLETED"),
   Type.Literal("CANCELLED"),
-  Type.Literal("DELIVERED"),
 ]);
 
 const IdParam = Type.Object({
@@ -21,14 +22,7 @@ const IdParam = Type.Object({
 });
 
 const CreateBookingBody = Type.Object({
-  vehicle_make_model: Type.Optional(Type.String({ maxLength: 140 })),
-  vehicle_year: Type.Optional(Type.String({ maxLength: 10 })),
-  preferred_date: Type.Optional(
-    Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" })
-  ),
-  preferred_time: Type.Optional(Type.String({ maxLength: 40 })),
   notes: Type.Optional(Type.String({ maxLength: 2000 })),
-
   items: Type.Array(
     Type.Object({
       tyre_id: Type.Integer({ minimum: 1 }),
@@ -49,7 +43,7 @@ const UpdateStatusBody = Type.Object({
 });
 
 export default async function bookingRoutes(app) {
-  // Logged-in user booking create
+  // Logged-in user create order / booking
   app.post(
     "/",
     {
@@ -61,7 +55,7 @@ export default async function bookingRoutes(app) {
     createBookingForLoggedInUser
   );
 
-  // Logged-in user own bookings list
+  // Logged-in user own orders / bookings list
   app.get(
     "/my",
     {
@@ -73,7 +67,7 @@ export default async function bookingRoutes(app) {
     getMyBookings
   );
 
-  // Logged-in user own booking details
+  // Logged-in user own single order / booking
   app.get(
     "/my/:id",
     {
@@ -85,7 +79,7 @@ export default async function bookingRoutes(app) {
     getMyBooking
   );
 
-  // Admin booking list
+  // Admin list
   app.get(
     "/admin",
     {
@@ -97,7 +91,7 @@ export default async function bookingRoutes(app) {
     getBookings
   );
 
-  // Admin booking details
+  // Admin details
   app.get(
     "/admin/:id",
     {
@@ -109,7 +103,7 @@ export default async function bookingRoutes(app) {
     getBooking
   );
 
-  // Admin booking status update
+  // Admin status update
   app.put(
     "/admin/:id/status",
     {

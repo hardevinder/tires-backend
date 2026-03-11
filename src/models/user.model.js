@@ -65,8 +65,12 @@ export async function createUser(db, payload) {
   const active = payload?.active === 0 || payload?.active === false ? 0 : 1;
 
   const phone = payload?.phone ? String(payload.phone).trim() : null;
-  const address_line1 = payload?.address_line1 ? String(payload.address_line1).trim() : null;
-  const address_line2 = payload?.address_line2 ? String(payload.address_line2).trim() : null;
+  const address_line1 = payload?.address_line1
+    ? String(payload.address_line1).trim()
+    : null;
+  const address_line2 = payload?.address_line2
+    ? String(payload.address_line2).trim()
+    : null;
   const city = payload?.city ? String(payload.city).trim() : null;
   const state = payload?.state ? String(payload.state).trim() : null;
   const pincode = payload?.pincode ? String(payload.pincode).trim() : null;
@@ -107,7 +111,7 @@ export async function createUser(db, payload) {
   return result.insertId;
 }
 
-export async function updateUserProfile(db, id, payload) {
+export async function updateUserById(db, id, payload) {
   const userId = Number(id);
   if (!Number.isFinite(userId) || userId <= 0) {
     const err = new Error("Invalid user id");
@@ -115,21 +119,30 @@ export async function updateUserProfile(db, id, payload) {
     throw err;
   }
 
-  const name = payload?.name !== undefined ? String(payload.name || "").trim() : null;
-  const phone = payload?.phone !== undefined ? String(payload.phone || "").trim() : null;
-  const address_line1 =
-    payload?.address_line1 !== undefined ? String(payload.address_line1 || "").trim() : null;
+  const name = String(payload?.name || "").trim();
+  const phone =
+    payload?.phone === undefined || payload?.phone === null || payload?.phone === ""
+      ? null
+      : String(payload.phone).trim();
+
+  const address_line1 = String(payload?.address_line1 || "").trim();
+
   const address_line2 =
-    payload?.address_line2 !== undefined ? String(payload.address_line2 || "").trim() : null;
-  const city = payload?.city !== undefined ? String(payload.city || "").trim() : null;
-  const state = payload?.state !== undefined ? String(payload.state || "").trim() : null;
-  const pincode = payload?.pincode !== undefined ? String(payload.pincode || "").trim() : null;
+    payload?.address_line2 === undefined ||
+    payload?.address_line2 === null ||
+    payload?.address_line2 === ""
+      ? null
+      : String(payload.address_line2).trim();
+
+  const city = String(payload?.city || "").trim();
+  const state = String(payload?.state || "").trim();
+  const pincode = String(payload?.pincode || "").trim();
 
   const [result] = await db.query(
     `
       UPDATE users
       SET
-        name = COALESCE(?, name),
+        name = ?,
         phone = ?,
         address_line1 = ?,
         address_line2 = ?,
@@ -145,6 +158,10 @@ export async function updateUserProfile(db, id, payload) {
   return result.affectedRows || 0;
 }
 
+export async function updateUserProfile(db, id, payload) {
+  return updateUserById(db, id, payload);
+}
+
 export async function updateUserAddress(db, id, payload) {
   const userId = Number(id);
   if (!Number.isFinite(userId) || userId <= 0) {
@@ -154,8 +171,12 @@ export async function updateUserAddress(db, id, payload) {
   }
 
   const phone = payload?.phone ? String(payload.phone).trim() : null;
-  const address_line1 = payload?.address_line1 ? String(payload.address_line1).trim() : null;
-  const address_line2 = payload?.address_line2 ? String(payload.address_line2).trim() : null;
+  const address_line1 = payload?.address_line1
+    ? String(payload.address_line1).trim()
+    : null;
+  const address_line2 = payload?.address_line2
+    ? String(payload.address_line2).trim()
+    : null;
   const city = payload?.city ? String(payload.city).trim() : null;
   const state = payload?.state ? String(payload.state).trim() : null;
   const pincode = payload?.pincode ? String(payload.pincode).trim() : null;

@@ -16,6 +16,18 @@ function normalizeId(v) {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
+function normalizeStatus(v) {
+  const s = String(v || "")
+    .trim()
+    .toUpperCase();
+
+  return s || "";
+}
+
+function isTruthyActive(v) {
+  return v === true || v === 1 || v === "1";
+}
+
 export async function createBookingForLoggedInUser(req, reply) {
   try {
     const userId = normalizeId(req.user?.uid);
@@ -34,37 +46,62 @@ export async function createBookingForLoggedInUser(req, reply) {
       });
     }
 
-    if (!user.active) {
+    if (!isTruthyActive(user.active)) {
       return reply.code(403).send({
         message: "Account disabled",
       });
     }
 
-    if (!user.address_line1 || !user.city || !user.state || !user.pincode) {
+    if (!user.phone) {
       return reply.code(400).send({
-        message: "Please complete your address before booking",
+        message: "Please complete your phone number before checkout",
+      });
+    }
+
+    if (!user.address_line1 || !user.city || !user.pincode) {
+      return reply.code(400).send({
+        message: "Please complete your address before checkout",
+      });
+    }
+
+    const items = Array.isArray(req.body?.items) ? req.body.items : [];
+
+    if (!items.length) {
+      return reply.code(400).send({
+        message: "At least one tyre item is required",
       });
     }
 
     const payload = {
-      ...req.body,
       user_id: user.id,
       customer_name: user.name,
-      customer_email: user.email,
-      customer_phone: user.phone || null,
-      address_line1: user.address_line1,
-      address_line2: user.address_line2 || null,
-      city: user.city,
-      state: user.state,
-      pincode: user.pincode,
+      phone: user.phone || null,
+      email: user.email || null,
+      city: user.city || null,
+      address_line: [user.address_line1, user.address_line2, user.state]
+        .filter(Boolean)
+        .join(", "),
+      landmark: user.landmark || null,
+      pincode: user.pincode || null,
+      notes: req.body?.notes || null,
+      items,
     };
 
-    const bookingId = await createBooking(req.server.db, payload);
+    const created = await createBooking(req.server.db, payload);
+    const bookingId =
+      typeof created === "object" && created?.id ? created.id : created;
+
     const full = await getBookingById(req.server.db, bookingId);
 
     return reply.code(201).send({
-      message: "Booking created successfully",
+      message: "Order placed successfully",
       booking: full,
+      meta:
+        typeof created === "object"
+          ? {
+              subtotal: created?.subtotal || 0,
+            }
+          : undefined,
     });
   } catch (e) {
     const code = e?.statusCode || 500;
@@ -74,7 +111,7 @@ export async function createBookingForLoggedInUser(req, reply) {
   }
 }
 
-// Logged-in user's own bookings
+// Logged-in user's own bookings/orders
 export async function getMyBookings(req, reply) {
   try {
     const userId = normalizeId(req.user?.uid);
@@ -85,12 +122,18 @@ export async function getMyBookings(req, reply) {
       });
     }
 
-    const status = req.query?.status ? String(req.query.status).trim() : undefined;
-    const rows = await listBookings(req.server.db, { status, user_id: userId });
+    const status = req.query?.status
+      ? String(req.query.status).trim()
+      : undefined;
+
+    const rows = await listBookings(req.server.db, {
+      status,
+      user_id: userId,
+    });
 
     return reply.send({
-      message: "Bookings fetched successfully",
-      items: rows,
+      message: "Orders fetched successfully",
+      items: Array.isArray(rows) ? rows : [],
       total: Array.isArray(rows) ? rows.length : 0,
     });
   } catch (e) {
@@ -101,7 +144,7 @@ export async function getMyBookings(req, reply) {
   }
 }
 
-// Logged-in user's single booking
+// Logged-in user's single booking/order
 export async function getMyBooking(req, reply) {
   try {
     const userId = normalizeId(req.user?.uid);
@@ -123,18 +166,18 @@ export async function getMyBooking(req, reply) {
 
     if (!booking) {
       return reply.code(404).send({
-        message: "Booking not found",
+        message: "Order not found",
       });
     }
 
-    if (Number(booking.user_id) !== userId) {
+    if (normalizeId(booking.user_id) !== userId) {
       return reply.code(403).send({
-        message: "You are not allowed to view this booking",
+        message: "You are not allowed to view this order",
       });
     }
 
     return reply.send({
-      message: "Booking fetched successfully",
+      message: "Order fetched successfully",
       booking,
     });
   } catch (e) {
@@ -148,12 +191,15 @@ export async function getMyBooking(req, reply) {
 // Admin list
 export async function getBookings(req, reply) {
   try {
-    const status = req.query?.status ? String(req.query.status).trim() : undefined;
+    const status = req.query?.status
+      ? String(req.query.status).trim()
+      : undefined;
+
     const rows = await listBookings(req.server.db, { status });
 
     return reply.send({
-      message: "Bookings fetched successfully",
-      items: rows,
+      message: "Orders fetched successfully",
+      items: Array.isArray(rows) ? rows : [],
       total: Array.isArray(rows) ? rows.length : 0,
     });
   } catch (e) {
@@ -179,12 +225,12 @@ export async function getBooking(req, reply) {
 
     if (!booking) {
       return reply.code(404).send({
-        message: "Booking not found",
+        message: "Order not found",
       });
     }
 
     return reply.send({
-      message: "Booking fetched successfully",
+      message: "Order fetched successfully",
       booking,
     });
   } catch (e) {
@@ -199,7 +245,7 @@ export async function getBooking(req, reply) {
 export async function setBookingStatus(req, reply) {
   try {
     const id = normalizeId(req.params?.id);
-    const status = req.body?.status ? String(req.body.status).trim().toUpperCase() : "";
+    const status = normalizeStatus(req.body?.status);
 
     if (!id) {
       return reply.code(400).send({
@@ -213,18 +259,32 @@ export async function setBookingStatus(req, reply) {
       });
     }
 
+    const allowed = [
+      "PENDING",
+      "CONFIRMED",
+      "PROCESSING",
+      "COMPLETED",
+      "CANCELLED",
+    ];
+
+    if (!allowed.includes(status)) {
+      return reply.code(400).send({
+        message: "Invalid status",
+      });
+    }
+
     const affected = await updateBookingStatus(req.server.db, id, status);
 
     if (!affected) {
       return reply.code(404).send({
-        message: "Booking not found",
+        message: "Order not found",
       });
     }
 
     const updated = await getBookingById(req.server.db, id);
 
     return reply.send({
-      message: "Booking status updated successfully",
+      message: "Order status updated successfully",
       booking: updated,
     });
   } catch (e) {
