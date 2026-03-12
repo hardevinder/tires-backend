@@ -84,7 +84,7 @@ export async function createBooking(db, payload) {
 
     const [validTyres] = await conn.query(
       `
-      SELECT id, price, active
+      SELECT id, active
       FROM tyres
       WHERE active = 1
         AND id IN (${uniqueTyreIds.map(() => "?").join(",")})
@@ -96,19 +96,6 @@ export async function createBooking(db, payload) {
       const err = new Error("One or more tyres are invalid or inactive");
       err.statusCode = 400;
       throw err;
-    }
-
-    const tyreMap = new Map(validTyres.map((t) => [Number(t.id), t]));
-
-    let subtotal = 0;
-
-    for (const item of normalizedItems) {
-      const tyre = tyreMap.get(item.tyre_id);
-      const price = Number(tyre?.price || 0);
-
-      if (price > 0) {
-        subtotal += price * item.qty;
-      }
     }
 
     const [resB] = await conn.query(
@@ -156,7 +143,6 @@ export async function createBooking(db, payload) {
 
     return {
       id: bookingId,
-      subtotal,
     };
   } catch (e) {
     try {
@@ -245,7 +231,6 @@ export async function getBookingById(db, id) {
       t.brand,
       t.name,
       t.size,
-      t.price,
       t.image_url,
       c.title AS category_title,
       c.slug AS category_slug
