@@ -43,7 +43,11 @@ const UpdateStatusBody = Type.Object({
 });
 
 export default async function bookingRoutes(app) {
-  // Logged-in user create order / booking
+  /* =========================
+     Logged-in user routes
+  ========================= */
+
+  // Logged-in user create booking
   app.post(
     "/",
     {
@@ -55,7 +59,7 @@ export default async function bookingRoutes(app) {
     createBookingForLoggedInUser
   );
 
-  // Logged-in user own orders / bookings list
+  // Logged-in user own bookings list
   app.get(
     "/my",
     {
@@ -67,7 +71,7 @@ export default async function bookingRoutes(app) {
     getMyBookings
   );
 
-  // Logged-in user own single order / booking
+  // Logged-in user own single booking
   app.get(
     "/my/:id",
     {
@@ -79,7 +83,53 @@ export default async function bookingRoutes(app) {
     getMyBooking
   );
 
-  // Admin list
+  /* =========================
+     Admin routes (new primary routes
+     matching frontend)
+  ========================= */
+
+  // Admin list bookings
+  app.get(
+    "/",
+    {
+      preHandler: requireAdmin,
+      schema: {
+        querystring: ListQuery,
+      },
+    },
+    getBookings
+  );
+
+  // Admin booking details
+  app.get(
+    "/:id",
+    {
+      preHandler: requireAdmin,
+      schema: {
+        params: IdParam,
+      },
+    },
+    getBooking
+  );
+
+  // Admin booking status update
+  app.put(
+    "/:id/status",
+    {
+      preHandler: requireAdmin,
+      schema: {
+        params: IdParam,
+        body: UpdateStatusBody,
+      },
+    },
+    setBookingStatus
+  );
+
+  /* =========================
+     Backward-compatible old admin routes
+     (keep these if old frontend/pages still use them)
+  ========================= */
+
   app.get(
     "/admin",
     {
@@ -91,7 +141,6 @@ export default async function bookingRoutes(app) {
     getBookings
   );
 
-  // Admin details
   app.get(
     "/admin/:id",
     {
@@ -103,7 +152,6 @@ export default async function bookingRoutes(app) {
     getBooking
   );
 
-  // Admin status update
   app.put(
     "/admin/:id/status",
     {
