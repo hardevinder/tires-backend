@@ -12,6 +12,11 @@ function cleanPositiveInt(v) {
   return Number.isInteger(n) && n > 0 ? n : null;
 }
 
+function cleanPrice(v) {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? Number(n.toFixed(2)) : 0;
+}
+
 export async function createBooking(db, payload) {
   const conn = await db.getConnection();
 
@@ -84,7 +89,7 @@ export async function createBooking(db, payload) {
 
     const [validTyres] = await conn.query(
       `
-      SELECT id, active
+      SELECT id, active, price
       FROM tyres
       WHERE active = 1
         AND id IN (${uniqueTyreIds.map(() => "?").join(",")})
@@ -97,6 +102,16 @@ export async function createBooking(db, payload) {
       err.statusCode = 400;
       throw err;
     }
+
+    const tyreMap = new Map(
+      validTyres.map((t) => [
+        Number(t.id),
+        {
+          id: Number(t.id),
+          price: cleanPrice(t.price),
+        },
+      ])
+    );
 
     const [resB] = await conn.query(
       `
@@ -129,13 +144,27 @@ export async function createBooking(db, payload) {
 
     const bookingId = resB.insertId;
 
+    let bookingTotal = 0;
+
     for (const it of normalizedItems) {
+      const tyre = tyreMap.get(Number(it.tyre_id));
+
+      if (!tyre) {
+        const err = new Error("Invalid tyre item found");
+        err.statusCode = 400;
+        throw err;
+      }
+
+      const itemPrice = cleanPrice(tyre.price);
+      const lineTotal = cleanPrice(itemPrice * it.qty);
+      bookingTotal += lineTotal;
+
       await conn.query(
         `
-        INSERT INTO booking_items (booking_id, tyre_id, qty)
-        VALUES (?, ?, ?)
+        INSERT INTO booking_items (booking_id, tyre_id, price, qty)
+        VALUES (?, ?, ?, ?)
         `,
-        [bookingId, it.tyre_id, it.qty]
+        [bookingId, it.tyre_id, itemPrice, it.qty]
       );
     }
 
@@ -143,6 +172,7 @@ export async function createBooking(db, payload) {
 
     return {
       id: bookingId,
+      total_price: cleanPrice(bookingTotal),
     };
   } catch (e) {
     try {
@@ -181,14 +211,35 @@ export async function listBookings(db, { status, user_id } = {}) {
       b.pincode,
       b.notes,
       b.status,
-      b.created_at
+      b.created_at,
+      COALESCE(SUM(bi.price * bi.qty), 0) AS total_price
     FROM bookings b
+    LEFT JOIN booking_items bi ON bi.booking_id = b.id
     ${where.length ? "WHERE " + where.join(" AND ") : ""}
+    GROUP BY
+      b.id,
+      b.user_id,
+      b.customer_name,
+      b.phone,
+      b.email,
+      b.city,
+      b.address_line,
+      b.landmark,
+      b.pincode,
+      b.notes,
+      b.status,
+      b.created_at
     ORDER BY b.id DESC
   `;
 
   const [rows] = await db.query(sql, params);
-  return rows;
+
+  return Array.isArray(rows)
+    ? rows.map((row) => ({
+        ...row,
+        total_price: cleanPrice(row.total_price),
+      }))
+    : [];
 }
 
 export async function getBookingById(db, id) {
@@ -227,6 +278,8 @@ export async function getBookingById(db, id) {
     SELECT
       bi.id,
       bi.qty,
+      bi.price,
+      (bi.price * bi.qty) AS line_total,
       t.id AS tyre_id,
       t.brand,
       t.name,
@@ -243,15 +296,25 @@ export async function getBookingById(db, id) {
     [bookingId]
   );
 
+  const normalizedItems = Array.isArray(items)
+    ? items.map((it) => ({
+        ...it,
+        price: cleanPrice(it.price),
+        line_total: cleanPrice(it.line_total),
+        image: it.image_url || null,
+        category: it.category_slug || it.category_title || null,
+      }))
+    : [];
+
+  const totalPrice = normalizedItems.reduce(
+    (sum, it) => sum + cleanPrice(it.line_total),
+    0
+  );
+
   return {
     ...booking,
-    items: Array.isArray(items)
-      ? items.map((it) => ({
-          ...it,
-          image: it.image_url || null,
-          category: it.category_slug || it.category_title || null,
-        }))
-      : [],
+    total_price: cleanPrice(totalPrice),
+    items: normalizedItems,
   };
 }
 

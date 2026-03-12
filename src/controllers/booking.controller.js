@@ -99,7 +99,7 @@ export async function createBookingForLoggedInUser(req, reply) {
       meta:
         typeof created === "object"
           ? {
-              subtotal: created?.subtotal || 0,
+              total_price: created?.total_price || 0,
             }
           : undefined,
     });
