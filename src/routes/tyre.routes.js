@@ -6,7 +6,7 @@ import {
   addTyre,
   editTyre,
   removeTyre,
-  uploadTyreImage, // ✅ NEW
+  uploadTyreImage,
 } from "../controllers/tyre.controller.js";
 
 const IdParam = Type.Object({
@@ -21,9 +21,10 @@ const CreateTyreBody = Type.Object({
   name: Type.String({ minLength: 2, maxLength: 120 }),
   size: Type.String({ minLength: 2, maxLength: 40 }),
   sku: Type.Optional(Type.String({ maxLength: 80 })),
-  image_url: Type.Optional(Type.String({ maxLength: 255 })), // still allowed for URL/manual set
+  image_url: Type.Optional(Type.String({ maxLength: 255 })),
   specs_json: TyreSpecs,
   stock_qty: Type.Optional(Type.Integer({ minimum: 0 })),
+  price: Type.Optional(Type.Number({ minimum: 0 })),
   active: Type.Optional(Type.Boolean()),
 });
 
@@ -41,18 +42,48 @@ const ListQuery = Type.Partial(
 );
 
 export default async function tyreRoutes(app) {
-  // ✅ Public: list tyres
+  // Public: list tyres
   app.get("/", { schema: { querystring: ListQuery } }, getAllTyres);
 
-  // ✅ Public: tyre details
+  // Public: tyre details
   app.get("/:id", { schema: { params: IdParam } }, getOneTyre);
 
-  // ✅ Admin: create/update/delete
-  app.post("/", { preHandler: requireAdmin, schema: { body: CreateTyreBody } }, addTyre);
-  app.put("/:id", { preHandler: requireAdmin, schema: { params: IdParam, body: UpdateTyreBody } }, editTyre);
-  app.delete("/:id", { preHandler: requireAdmin, schema: { params: IdParam } }, removeTyre);
+  // Admin: create/update/delete
+  app.post(
+    "/",
+    {
+      preHandler: requireAdmin,
+      schema: { body: CreateTyreBody },
+    },
+    addTyre
+  );
 
-  // ✅ Admin: upload image (multipart/form-data, field name: "file")
+  app.put(
+    "/:id",
+    {
+      preHandler: requireAdmin,
+      schema: { params: IdParam, body: UpdateTyreBody },
+    },
+    editTyre
+  );
+
+  app.delete(
+    "/:id",
+    {
+      preHandler: requireAdmin,
+      schema: { params: IdParam },
+    },
+    removeTyre
+  );
+
+  // Admin: upload image
   // POST /api/tyres/:id/image
-  app.post("/:id/image", { preHandler: requireAdmin, schema: { params: IdParam } }, uploadTyreImage);
+  app.post(
+    "/:id/image",
+    {
+      preHandler: requireAdmin,
+      schema: { params: IdParam },
+    },
+    uploadTyreImage
+  );
 }

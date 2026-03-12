@@ -14,7 +14,12 @@ export async function listTyres(db, filters = {}) {
   // active filter
   if (active === true || active === "true" || active === 1 || active === "1") {
     where.push("t.active = 1");
-  } else if (active === false || active === "false" || active === 0 || active === "0") {
+  } else if (
+    active === false ||
+    active === "false" ||
+    active === 0 ||
+    active === "0"
+  ) {
     where.push("t.active = 0");
   }
 
@@ -54,6 +59,7 @@ export async function listTyres(db, filters = {}) {
       t.image_url,
       t.specs_json,
       t.stock_qty,
+      t.price,
       t.active,
       t.created_at AS createdAt,
       t.updated_at AS updatedAt,
@@ -70,7 +76,12 @@ export async function listTyres(db, filters = {}) {
 
   return rows.map((r) => ({
     ...r,
-    specs_json: typeof r.specs_json === "string" ? safeJsonParse(r.specs_json) : r.specs_json,
+    stock_qty: r.stock_qty == null ? 0 : Number(r.stock_qty),
+    price: r.price == null ? 0 : Number(r.price),
+    specs_json:
+      typeof r.specs_json === "string"
+        ? safeJsonParse(r.specs_json)
+        : r.specs_json,
     category: {
       id: r.categoryId ?? r.category_id,
       title: r.category_title,
@@ -92,6 +103,7 @@ export async function getTyreById(db, id) {
       t.image_url,
       t.specs_json,
       t.stock_qty,
+      t.price,
       t.active,
       t.created_at AS createdAt,
       t.updated_at AS updatedAt,
@@ -111,7 +123,12 @@ export async function getTyreById(db, id) {
   const r = rows[0];
   return {
     ...r,
-    specs_json: typeof r.specs_json === "string" ? safeJsonParse(r.specs_json) : r.specs_json,
+    stock_qty: r.stock_qty == null ? 0 : Number(r.stock_qty),
+    price: r.price == null ? 0 : Number(r.price),
+    specs_json:
+      typeof r.specs_json === "string"
+        ? safeJsonParse(r.specs_json)
+        : r.specs_json,
     category: {
       id: r.categoryId ?? r.category_id,
       title: r.category_title,
@@ -130,15 +147,27 @@ export async function createTyre(db, data) {
     image_url = null,
     specs_json = null,
     stock_qty = 0,
+    price = 0,
     active = true,
   } = data;
 
   const [res] = await db.query(
     `
     INSERT INTO tyres
-      (category_id, brand, name, size, sku, image_url, specs_json, stock_qty, active)
+      (
+        category_id,
+        brand,
+        name,
+        size,
+        sku,
+        image_url,
+        specs_json,
+        stock_qty,
+        price,
+        active
+      )
     VALUES
-      (?,?,?,?,?,?,?,?,?)
+      (?,?,?,?,?,?,?,?,?,?)
     `,
     [
       Number(category_id),
@@ -149,6 +178,7 @@ export async function createTyre(db, data) {
       image_url ? String(image_url) : null,
       specs_json ? JSON.stringify(specs_json) : null,
       Number(stock_qty || 0),
+      Number(price || 0),
       active ? 1 : 0,
     ]
   );
@@ -169,6 +199,7 @@ export async function updateTyre(db, id, data) {
     "image_url",
     "specs_json",
     "stock_qty",
+    "price",
     "active",
   ];
 
@@ -182,7 +213,16 @@ export async function updateTyre(db, id, data) {
         params.push(data.active ? 1 : 0);
       } else if (k === "stock_qty") {
         fields.push(`stock_qty = ?`);
-        params.push(data.stock_qty == null || data.stock_qty === "" ? null : Number(data.stock_qty));
+        params.push(
+          data.stock_qty == null || data.stock_qty === ""
+            ? 0
+            : Number(data.stock_qty)
+        );
+      } else if (k === "price") {
+        fields.push(`price = ?`);
+        params.push(
+          data.price == null || data.price === "" ? 0 : Number(data.price)
+        );
       } else if (k === "category_id") {
         fields.push(`category_id = ?`);
         params.push(Number(data.category_id));
@@ -196,11 +236,14 @@ export async function updateTyre(db, id, data) {
   if (!fields.length) return 0;
 
   params.push(Number(id));
-  const [res] = await db.query(`UPDATE tyres SET ${fields.join(", ")} WHERE id = ?`, params);
+  const [res] = await db.query(
+    `UPDATE tyres SET ${fields.join(", ")} WHERE id = ?`,
+    params
+  );
   return res.affectedRows || 0;
 }
 
-// ✅ NEW: small helper for image upload route
+// small helper for image upload route
 export async function updateTyreImage(db, id, image_url) {
   const [res] = await db.query(`UPDATE tyres SET image_url = ? WHERE id = ?`, [
     image_url ? String(image_url) : null,
@@ -210,7 +253,9 @@ export async function updateTyreImage(db, id, image_url) {
 }
 
 export async function softDeleteTyre(db, id) {
-  const [res] = await db.query(`UPDATE tyres SET active = 0 WHERE id = ?`, [Number(id)]);
+  const [res] = await db.query(`UPDATE tyres SET active = 0 WHERE id = ?`, [
+    Number(id),
+  ]);
   return res.affectedRows || 0;
 }
 
