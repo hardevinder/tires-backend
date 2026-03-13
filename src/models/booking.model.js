@@ -212,7 +212,8 @@ export async function listBookings(db, { status, user_id } = {}) {
       b.notes,
       b.status,
       b.created_at,
-      COALESCE(SUM(bi.price * bi.qty), 0) AS total_price
+      COALESCE(SUM(bi.price * bi.qty), 0) AS total_price,
+      COALESCE(SUM(bi.qty), 0) AS item_count
     FROM bookings b
     LEFT JOIN booking_items bi ON bi.booking_id = b.id
     ${where.length ? "WHERE " + where.join(" AND ") : ""}
@@ -234,12 +235,72 @@ export async function listBookings(db, { status, user_id } = {}) {
 
   const [rows] = await db.query(sql, params);
 
-  return Array.isArray(rows)
+  const bookings = Array.isArray(rows)
     ? rows.map((row) => ({
         ...row,
         total_price: cleanPrice(row.total_price),
+        item_count: Number(row.item_count || 0),
+        items: [],
       }))
     : [];
+
+  if (!bookings.length) return bookings;
+
+  const bookingIds = bookings.map((b) => Number(b.id)).filter(Boolean);
+
+  const [items] = await db.query(
+    `
+    SELECT
+      bi.booking_id,
+      bi.id,
+      bi.qty,
+      bi.price,
+      (bi.price * bi.qty) AS line_total,
+      t.id AS tyre_id,
+      t.brand,
+      t.name,
+      t.size,
+      t.image_url,
+      c.title AS category_title,
+      c.slug AS category_slug
+    FROM booking_items bi
+    JOIN tyres t ON t.id = bi.tyre_id
+    LEFT JOIN categories c ON c.id = t.category_id
+    WHERE bi.booking_id IN (${bookingIds.map(() => "?").join(",")})
+    ORDER BY bi.booking_id DESC, bi.id ASC
+    `,
+    bookingIds
+  );
+
+  const itemsByBookingId = new Map();
+
+  for (const it of Array.isArray(items) ? items : []) {
+    const bookingId = Number(it.booking_id);
+    if (!itemsByBookingId.has(bookingId)) {
+      itemsByBookingId.set(bookingId, []);
+    }
+
+    itemsByBookingId.get(bookingId).push({
+      id: it.id,
+      tyre_id: it.tyre_id,
+      brand: it.brand,
+      name: it.name,
+      size: it.size,
+      qty: Number(it.qty || 0),
+      price: cleanPrice(it.price),
+      line_total: cleanPrice(it.line_total),
+      image_url: it.image_url || null,
+      image: it.image_url || null,
+      category_title: it.category_title || null,
+      category_slug: it.category_slug || null,
+      category: it.category_slug || it.category_title || null,
+    });
+  }
+
+  return bookings.map((booking) => ({
+    ...booking,
+    items: itemsByBookingId.get(Number(booking.id)) || [],
+  }));
 }
 
 export async function getBookingById(db, id) {
